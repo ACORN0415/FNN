@@ -84,6 +84,8 @@ public:
 	~ANNmin_k()							// destructor
 		{ delete [] mk; }
 	
+	void clear() { n = 0; }
+
 	PQKkey ANNmin_key()					// return minimum key
 		{ return (n > 0 ? mk[0].key : PQ_NULL_KEY); }
 	

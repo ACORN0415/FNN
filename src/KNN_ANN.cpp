@@ -7,6 +7,13 @@
 *      2017-12-27 removed keyword                                              *
 \******************************************************************************/
 #include <ANN/ANN.h> // ANN header
+#include "pr_queue_k.h"
+#include <algorithm>
+#include <memory>
+#include <vector>
+#if defined(_OPENMP) && !defined(ANN_PERF)
+#include <omp.h>
+#endif
 #include <R.h>       // R header
 
 using namespace std;
@@ -191,65 +198,43 @@ void get_KNN_kd(double *data, const int *k, const int *dim, const int *n_pts, in
 	
 }//end get_KNN_kd
 
-void get_KNNX_kd(double *data, double* query,
-                 int *k, int *dim,
-                 int *n_pts, int *m_pts,
-                 int *nn_idx, double *nn_dist)
+void get_KNNX_kd(double *data, double *query, int *k, int *dim,
+                 int *n_pts, int *m_pts, int *nn_idx, double *nn_dist)
 {
-	const int				d=*dim;		// Actual Dimension
-	const int				n=*n_pts;	// Number of Base Data points
-	const int				m=*m_pts;	// Number of Query Data points
-	const int				K = *k;		// Max. num of NN	
-	const double				error_bound = 0.0;
-	
-	ANNidxArray		index = new ANNidx[K];		// Near neighbor indices
-	ANNdistArray	dist = new ANNdist[K];		// Near neighbor squared distance		
-//	ANNpointArray	data_pts  = annAllocPts(n, d);	// Base Data points
-//	ANNpointArray	query_pts  = annAllocPts(m, d);	// Query Data points
-        ANNpointArray	data_pts  = new ANNpoint[n];
-        ANNpointArray	query_pts  = new ANNpoint[m];
+    const int n = *n_pts, m = *m_pts, d = *dim, K = *k;
+    std::vector<ANNpoint> data_pts(n);
+    Rvector2ANNarray(data_pts.data(), data, n, d);
 
-	if(data_pts==NULL) Rf_error("Cannot allocate memroy for data matrix!\n");
-	if(query_pts==NULL) Rf_error("Cannot allocate memroy for query data matrix!\n");
-		
-	//copy data into  matrix from a vector column by column
-	Rvector2ANNarray(data_pts, data, n, d);
- 	Rvector2ANNarray(query_pts, query, m, d);
+    int workers = 1;
+#if defined(_OPENMP) && !defined(ANN_PERF)
+    if (K > 0 && K <= n && m >= 256)
+        workers = std::min(omp_get_max_threads(), m);
+#endif
+    {
+        ANNkd_tree tree(data_pts.data(), n, d);
+        std::vector<std::unique_ptr<ANNmin_k>> queues;
+        for (int worker = 0; worker < workers; ++worker)
+            queues.emplace_back(new ANNmin_k(K));
 
-	ANNkd_tree	*kd_tree	= new ANNkd_tree(data_pts, n, d);	
-  
- 	int ptr = 0;	
-	for(int i = 0; i < m; i++)	// read query points
-	{
-	    kd_tree->annkSearch(	// search
-			query_pts[i],		// query point
-			K,				// number of near neighbors
-			index,				// nearest neighbors index
-			dist,				// squared distance
-			error_bound);		// error bound
-			
-	    for (int j = 0; j < K; j++)      //return result row by row
-	    {
-	    	nn_dist[ptr] = sqrt(dist[j]);	// unsquare distance
-			  nn_idx[ptr]  = index[j] + 1;	// put indexes in returned array
-			  ptr++;
-	    } // end inner for
-	} // end for
-
-	delete[] index;
-	delete[] dist;	
-//	delete kd_tree;
-
-//	annDeallocPts(data_pts);
-//	annDeallocPts(query_pts);
-	delete[] data_pts;
-	delete[] query_pts;
-	delete kd_tree;
-
-	
-	annClose();
-	
-}//end get_KNNX_kd
+#if defined(_OPENMP) && !defined(ANN_PERF)
+        #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
+#endif
+        for (int row = 0; row < m; ++row) {
+            int worker = 0;
+#if defined(_OPENMP) && !defined(ANN_PERF)
+            worker = omp_get_thread_num();
+#endif
+            const size_t offset = (size_t) row * K;
+            tree.annkSearch(query + (size_t) row * d, K, nn_idx + offset,
+                            nn_dist + offset, 0.0, *queues[worker]);
+            for (int j = 0; j < K; ++j) {
+                nn_dist[offset + j] = sqrt(nn_dist[offset + j]);
+                ++nn_idx[offset + j];
+            }
+        }
+    }
+    annClose();
+}
 
 void KNN_MLD_brute(double *data, const int *k, const int *dim,
                 const int *n_pts, double *MLD)

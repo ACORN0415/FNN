@@ -756,6 +756,9 @@ public:
 		ANNdistArray	dd,				// dist to near neighbors (modified)
 		double			eps=0.0);		// error bound
 
+    void annkSearch(ANNpoint q, int k, ANNidxArray indices, ANNdistArray distances,
+                    double eps, class ANNmin_k &neighbors);
+
 	void annkPriSearch( 				// priority k near neighbor search
 		ANNpoint		q,				// query point
 		int				k,				// number of near neighbors to return
