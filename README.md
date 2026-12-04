@@ -29,3 +29,9 @@ Times include construction of the kd-tree. The checks compare both neighbor orde
 
 Results matched in all 3 cases. Equality checks cover return values, attributes and warning messages. Numeric comparisons allow a relative tolerance of 1e-12 when values are not identical.
 <!-- fork-validation: end -->
+
+## Expanded optimization
+
+Self-queries, entropy and direct KL computations now use reusable per-worker search state. The 4,000-row KL distance case fell from 1,810.4 ms to 267.5 ms with identical values.
+
+[Project benchmarks](https://github.com/ACORN0415/r-package-performance#확장-검증)
