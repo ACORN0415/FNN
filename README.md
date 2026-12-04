@@ -1,5 +1,7 @@
 # FNN
 
+[한국어](README.ko.md)
+
 ## Performance work in this fork
 
 Based on the CRAN Git mirror of FNN 1.1.4.1. Set `OMP_NUM_THREADS=8` before starting R with an OpenMP-enabled build. Call `get.knnx(data, query, k = 10, algorithm = "kd_tree")`. Query searches use independent scratch state.
@@ -34,4 +36,4 @@ Results matched in all 3 cases. Equality checks cover return values, attributes 
 
 Self-queries, entropy and direct KL computations now use reusable per-worker search state. The 4,000-row KL distance case fell from 1,810.4 ms to 267.5 ms with identical values.
 
-[Project benchmarks](https://github.com/ACORN0415/r-package-performance#확장-검증)
+[Project benchmarks](https://github.com/ACORN0415/r-package-performance#expanded-validation)
